@@ -21,6 +21,19 @@ from Utils import *
 from datareader import *
 
 
+def _resolve_checkpoint_path(weights_dir: str, model_name: str = "model_best.pth") -> str:
+  primary = os.path.join(weights_dir, model_name)
+  if os.path.isfile(primary):
+    return primary
+
+  stem, _ = os.path.splitext(model_name)
+  fallback = os.path.join(weights_dir, f"{stem}.pt")
+  if os.path.isfile(fallback):
+    return fallback
+
+  raise FileNotFoundError(f"Checkpoint not found. Tried: {primary}, {fallback}")
+
+
 
 @torch.inference_mode()
 def make_crop_data_batch(render_size, ob_in_cams, mesh, rgb, depth, K, crop_ratio, xyz_map, normal_map=None, mesh_diameter=None, cfg=None, glctx=None, mesh_tensors=None, dataset:PoseRefinePairH5Dataset=None):
@@ -95,11 +108,11 @@ class PoseRefinePredictor:
     logging.info("welcome")
     self.amp = True
     self.run_name = "2023-10-28-18-33-37"
-    model_name = 'model_best.pth'
     code_dir = os.path.dirname(os.path.realpath(__file__))
-    ckpt_dir = f'{code_dir}/../../weights/{self.run_name}/{model_name}'
+    weights_dir = f'{code_dir}/../../weights/{self.run_name}'
+    ckpt_dir = _resolve_checkpoint_path(weights_dir)
 
-    self.cfg = OmegaConf.load(f'{code_dir}/../../weights/{self.run_name}/config.yml')
+    self.cfg = OmegaConf.load(f'{weights_dir}/config.yml')
 
     self.cfg['ckpt_dir'] = ckpt_dir
     self.cfg['enable_amp'] = True
@@ -293,4 +306,3 @@ class PoseRefinePredictor:
       return B_in_cams_out, canvas
 
     return B_in_cams_out, None
-

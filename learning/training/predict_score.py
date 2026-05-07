@@ -24,6 +24,19 @@ from Utils import *
 from datareader import *
 
 
+def _resolve_checkpoint_path(weights_dir: str, model_name: str = "model_best.pth") -> str:
+  primary = os.path.join(weights_dir, model_name)
+  if os.path.isfile(primary):
+    return primary
+
+  stem, _ = os.path.splitext(model_name)
+  fallback = os.path.join(weights_dir, f"{stem}.pt")
+  if os.path.isfile(fallback):
+    return fallback
+
+  raise FileNotFoundError(f"Checkpoint not found. Tried: {primary}, {fallback}")
+
+
 def vis_batch_data_scores(pose_data, ids, scores, pad_margin=5):
   assert len(scores)==len(ids)
   canvas = []
@@ -119,11 +132,11 @@ class ScorePredictor:
     self.amp = amp
     self.run_name = "2024-01-11-20-02-45"
 
-    model_name = 'model_best.pth'
     code_dir = os.path.dirname(os.path.realpath(__file__))
-    ckpt_dir = f'{code_dir}/../../weights/{self.run_name}/{model_name}'
+    weights_dir = f'{code_dir}/../../weights/{self.run_name}'
+    ckpt_dir = _resolve_checkpoint_path(weights_dir)
 
-    self.cfg = OmegaConf.load(f'{code_dir}/../../weights/{self.run_name}/config.yml')
+    self.cfg = OmegaConf.load(f'{weights_dir}/config.yml')
 
     self.cfg['ckpt_dir'] = ckpt_dir
     self.cfg['enable_amp'] = True
@@ -224,4 +237,3 @@ class ScorePredictor:
       return scores, canvas
 
     return scores, None
-

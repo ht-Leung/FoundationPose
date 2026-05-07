@@ -155,6 +155,7 @@ def nvdiffrast_render(K=None, H=None, W=None, ob_in_cams=None, glctx=None, conte
   vnormals = mesh_tensors['vnormals']
   pos_idx = mesh_tensors['faces']
   has_tex = 'tex' in mesh_tensors
+  ob_in_cams = torch.as_tensor(ob_in_cams, device='cuda', dtype=torch.float)
 
   ob_in_glcams = torch.tensor(glcam_in_cvcam, device='cuda', dtype=torch.float)[None]@ob_in_cams
   if projection_mat is None:
@@ -169,6 +170,7 @@ def nvdiffrast_render(K=None, H=None, W=None, ob_in_cams=None, glctx=None, conte
   pos_homo = to_homo_torch(pos)
   pos_clip = (mtx[:,None]@pos_homo[None,...,None])[...,0]
   if bbox2d is not None:
+    bbox2d = torch.as_tensor(bbox2d, device='cuda', dtype=torch.float)
     l = bbox2d[:,0]
     t = H-bbox2d[:,1]
     r = bbox2d[:,2]
@@ -422,12 +424,14 @@ def depth2xyzmap_batch(depths, Ks, zfar):
   @depths: torch tensor (B,H,W)
   @Ks: torch tensor (B,3,3)
   '''
+  depths = torch.as_tensor(depths, device='cuda', dtype=torch.float)
+  Ks = torch.as_tensor(Ks, device=depths.device, dtype=depths.dtype)
   bs = depths.shape[0]
   invalid_mask = (depths<0.001) | (depths>zfar)
   H,W = depths.shape[-2:]
   vs,us = torch.meshgrid(torch.arange(0,H),torch.arange(0,W), indexing='ij')
-  vs = vs.reshape(-1).float().cuda()[None].expand(bs,-1)
-  us = us.reshape(-1).float().cuda()[None].expand(bs,-1)
+  vs = vs.reshape(-1).to(device=depths.device, dtype=depths.dtype)[None].expand(bs,-1)
+  us = us.reshape(-1).to(device=depths.device, dtype=depths.dtype)[None].expand(bs,-1)
   zs = depths.reshape(bs,-1)
   Ks = Ks[:,None].expand(bs,zs.shape[-1],3,3)
   xs = (us-Ks[...,0,2])*zs/Ks[...,0,0]  #(B,N)
@@ -531,6 +535,8 @@ def transform_pts(pts,tf):
   @pts: (...,N_pts,3)
   @tf: (...,4,4)
   """
+  if isinstance(pts, torch.Tensor):
+    tf = torch.as_tensor(tf, device=pts.device, dtype=pts.dtype)
   if len(tf.shape)>=3 and tf.shape[-3]!=pts.shape[-2]:
     tf = tf[...,None,:,:]
   return (tf[...,:-1,:-1]@pts[...,None] + tf[...,:-1,-1:])[...,0]
@@ -541,6 +547,8 @@ def transform_dirs(dirs,tf):
   @dirs: (...,3)
   @tf: (...,4,4)
   """
+  if isinstance(dirs, torch.Tensor):
+    tf = torch.as_tensor(tf, device=dirs.device, dtype=dirs.dtype)
   if len(tf.shape)>=3 and tf.shape[-3]!=dirs.shape[-2]:
     tf = tf[...,None,:,:]
   return (tf[...,:3,:3]@dirs[...,None])[...,0]
@@ -588,26 +596,26 @@ def compute_crop_window_tf_batch(pts=None, H=None, W=None, poses=None, K=None, c
     top = top.round()
     bottom = bottom.round()
 
-    tf = torch.eye(3)[None].expand(B,-1,-1).contiguous()
+    tf = torch.eye(3, device=left.device, dtype=left.dtype)[None].expand(B,-1,-1).contiguous()
     tf[:,0,2] = -left
     tf[:,1,2] = -top
-    new_tf = torch.eye(3)[None].expand(B,-1,-1).contiguous()
+    new_tf = torch.eye(3, device=left.device, dtype=left.dtype)[None].expand(B,-1,-1).contiguous()
     new_tf[:,0,0] = out_size[0]/(right-left)
     new_tf[:,1,1] = out_size[1]/(bottom-top)
     tf = new_tf@tf
     return tf
 
+  poses = torch.as_tensor(poses, device='cuda', dtype=torch.float)
+  K = torch.as_tensor(K, device=poses.device, dtype=poses.dtype)
   B = len(poses)
-  torch.set_default_tensor_type('torch.cuda.FloatTensor')
   if method=='box_3d':
     radius = mesh_diameter*crop_ratio/2
     offsets = torch.tensor([0,0,0,
                         radius,0,0,
                         -radius,0,0,
                         0,radius,0,
-                        0,-radius,0]).reshape(-1,3)
+                        0,-radius,0], device=poses.device, dtype=poses.dtype).reshape(-1,3)
     pts = poses[:,:3,3].reshape(-1,1,3)+offsets.reshape(1,-1,3)
-    K = torch.as_tensor(K)
     projected = (K@pts.reshape(-1,3).T).T
     uvs = projected[:,:2]/projected[:,2:3]
     uvs = uvs.reshape(B, -1, 2)

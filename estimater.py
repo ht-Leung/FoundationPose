@@ -162,6 +162,7 @@ class FoundationPose:
     '''
     set_seed(0)
     logging.info('Welcome')
+    K = np.asarray(K, dtype=np.float32)
 
     if self.glctx is None:
       if glctx is None:
@@ -252,6 +253,7 @@ class FoundationPose:
       logging.info("Please init pose by register first")
       raise RuntimeError
     logging.info("Welcome")
+    K = np.asarray(K, dtype=np.float32)
 
     depth = torch.as_tensor(depth, device='cuda', dtype=torch.float)
     depth = erode_depth(depth, radius=2, device='cuda')
@@ -266,5 +268,4 @@ class FoundationPose:
       extra['vis'] = vis
     self.pose_last = pose
     return (pose@self.get_tf_to_centered_mesh()).data.cpu().numpy().reshape(4,4)
-
 
